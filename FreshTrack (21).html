@@ -1,0 +1,1529 @@
+<!DOCTYPE html>
+<html lang="pt">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>FreshTrack - Gestão Inteligente Frigorífico</title>
+<link rel="manifest" href="data:application/manifest+json,{\"name\":\"FreshTrack - Frigorífico Inteligente\",\"short_name\":\"FreshTrack\",\"description\":\"Gestão inteligente do frigorífico com scanner OCR\",\"start_url\":\".\",\"display\":\"standalone\",\"background_color\":\"#f9fafb\",\"theme_color\":\"#10b981\",\"icons\":[{\"src\":\"data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iMTkyIiBoZWlnaHQ9IjE5MiIgdmlld0JveD0iMCAwIDE5MiAxOTIiIGZpbGw9Im5vbmUiIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyI+CjxjaXJjbGUgY3g9Ijk2IiBjeT0iOTYiIHI9Ijk2IiBmaWxsPSIjMTBiOTgxIi8+Cjx0ZXh0IHg9Ijk2IiB5PSIxMDkiIGZvbnQtZmFtaWx5PSJBcHBsZVN5c3RlbSwgU2Vnb2UgVUksIFJvYm90byIgZm9udC1zaXplPSIzMiIgZmlsbD0id2hpdGUiIHRleHQtYW5jaG9yPSJtaWRkbGUiIGR5PSIwLjNlbSI+8J+NjjwvdGV4dD4KPC9zdmc+\",\"sizes\":\"192x192\",\"type\":\"image/svg+xml\"}]}">
+<meta name="theme-color" content="#10b981">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="FreshTrack">
+<script src="https://cdn.jsdelivr.net/npm/tesseract.js@v5.1.0/dist/tesseract.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.11.0/dist/tf.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@tensorflow-models/mobilenet@2.1.0/dist/mobilenet.min.js"></script>
+<style>
+:root {
+  --primary: #10b981;
+  --secondary: #06b6d4;
+  --danger: #ef4444;
+  --warning: #f59e0b;
+  --dark: #1f2937;
+  --light: #f9fafb;
+  --gray: #6b7280;
+}
+* { margin: 0; padding: 0; box-sizing: border-box; }
+body { 
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; 
+  background: linear-gradient(135deg, var(--light), #e5e7eb); 
+  min-height: 100vh; 
+  color: var(--dark);
+}
+.container { max-width: 400px; margin: 0 auto; padding: 20px 20px 120px; }
+header { text-align: center; padding: 40px 0 20px; }
+.logo { 
+  width: 80px; height: 80px; border-radius: 50%; background: linear-gradient(135deg, var(--primary), var(--secondary)); 
+  margin: 0 auto 16px; display: flex; align-items: center; justify-content: center; 
+  font-size: 2em; color: white; box-shadow: 0 12px 32px rgba(16,185,129,0.4); 
+  animation: pulse 2s infinite; 
+}
+@keyframes pulse { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.05); } }
+h1 { font-size: 1.9em; background: linear-gradient(135deg, var(--primary), var(--secondary)); 
+     -webkit-background-clip: text; -webkit-text-fill-color: transparent; font-weight: 800; margin-bottom: 4px; }
+.subtitle { color: var(--gray); font-size: 0.95em; opacity: 0.9; }
+.tab-contents { display: none; }
+.tab-contents.active { display: block; animation: fadeIn 0.4s ease; }
+@keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+.card { 
+  background: white; border-radius: 24px; padding: 28px; margin: 20px 0; 
+  box-shadow: 0 12px 40px rgba(0,0,0,0.08); border: 1px solid rgba(255,255,255,0.8); 
+  transition: all 0.3s ease; 
+}
+.card:hover { box-shadow: 0 20px 60px rgba(0,0,0,0.12); transform: translateY(-4px); }
+.scanner { text-align: center; }
+#photo-preview { width: 100%; max-height: 280px; border-radius: 20px; margin: 20px 0; object-fit: cover; box-shadow: 0 12px 40px rgba(0,0,0,0.15); display: none; }
+.btn { 
+  background: linear-gradient(135deg, var(--primary), var(--secondary)); color: white; 
+  border: none; padding: 18px 32px; border-radius: 30px; font-size: 1.05em; 
+  cursor: pointer; width: 100%; font-weight: 700; margin: 16px 0; 
+  transition: all 0.3s cubic-bezier(0.4,0,0.2,1); box-shadow: 0 8px 25px rgba(16,185,129,0.3); 
+}
+.btn:hover { transform: translateY(-4px); box-shadow: 0 16px 45px rgba(16,185,129,0.5); }
+.btn-secondary { background: linear-gradient(135deg, #6366f1, #8b5cf6); }
+.btn-secondary:hover { box-shadow: 0 16px 45px rgba(99,102,241,0.5); }
+.btn-danger { background: linear-gradient(135deg, #ef4444, #dc2626); }
+.btn-danger:hover { box-shadow: 0 16px 45px rgba(239,68,68,0.5); }
+input, select { 
+  width: 100%; padding: 16px; border: 2px solid #e5e7eb; border-radius: 16px; 
+  font-size: 1em; margin: 12px 0; transition: all 0.3s ease; 
+}
+input:focus, select:focus { outline: none; border-color: var(--primary); box-shadow: 0 0 0 4px rgba(16,185,129,0.1); }
+label { display: block; color: var(--dark); font-weight: 600; margin: 12px 0 6px; font-size: 0.95em; }
+.food-item { 
+  background: linear-gradient(135deg, #f0fdf4, #dcfce7); border-left: 6px solid var(--primary); 
+  padding: 20px; margin: 16px 0; border-radius: 16px; position: relative; 
+  transition: all 0.3s ease; box-shadow: 0 4px 15px rgba(16,185,129,0.15); 
+}
+.food-item:hover { transform: translateX(8px); box-shadow: 0 8px 25px rgba(16,185,129,0.25); }
+.food-item.expiring-soon { background: linear-gradient(135deg, #fef3c7, #fde68a); border-left-color: var(--warning); }
+.food-item.expired { background: linear-gradient(135deg, #fee2e2, #fecaca); border-left-color: var(--danger); }
+.food-name { font-weight: 700; font-size: 1.15em; margin-bottom: 8px; display: flex; align-items: center; gap: 10px; }
+.food-emoji { font-size: 1.8em; }
+.food-details { color: var(--gray); font-size: 0.9em; margin: 6px 0; }
+.delete-btn { 
+  position: absolute; top: 20px; right: 20px; background: var(--danger); color: white; 
+  border: none; padding: 10px 16px; border-radius: 12px; cursor: pointer; font-size: 0.85em; 
+  font-weight: 700; transition: all 0.3s ease; 
+}
+.delete-btn:hover { background: #dc2626; transform: scale(1.05); }
+.recipe { 
+  background: linear-gradient(135deg, #ede9fe, #ddd6fe); border-radius: 20px; 
+  padding: 24px; margin: 20px 0; box-shadow: 0 8px 30px rgba(139,92,246,0.2); 
+  border-left: 6px solid #8b5cf6; transition: all 0.3s ease; 
+}
+.recipe:hover { transform: translateY(-4px); box-shadow: 0 12px 40px rgba(139,92,246,0.3); }
+.recipe h3 { color: #7c3aed; margin-bottom: 12px; font-size: 1.25em; }
+.recipe-ingredients { color: var(--gray); font-size: 0.9em; line-height: 1.7; }
+.tip { 
+  background: linear-gradient(135deg, #fef3c7, #fde047); border-radius: 20px; 
+  padding: 24px; margin: 20px 0; box-shadow: 0 8px 30px rgba(245,158,11,0.2); 
+  border-left: 6px solid var(--warning); transition: all 0.3s ease; 
+}
+.tip:hover { transform: translateY(-4px); box-shadow: 0 12px 40px rgba(245,158,11,0.3); }
+.tip strong { color: #d97706; display: block; margin-bottom: 10px; font-size: 1.1em; }
+.shopping-item { 
+  background: linear-gradient(135deg, #e0f2fe, #bae6fd); border-left: 6px solid var(--secondary); 
+  padding: 20px; margin: 16px 0; border-radius: 16px; position: relative; 
+  transition: all 0.3s ease; box-shadow: 0 4px 15px rgba(6,182,212,0.15); 
+}
+.shopping-item:hover { transform: translateX(8px); box-shadow: 0 8px 25px rgba(6,182,212,0.25); }
+.bottom-nav { 
+  position: fixed; bottom: 0; left: 0; right: 0; background: white; 
+  box-shadow: 0 -8px 40px rgba(0,0,0,0.12); display: flex; justify-content: space-around; 
+  padding: 16px 0; z-index: 100; 
+}
+.nav-btn { 
+  background: none; border: none; color: var(--gray); cursor: pointer; 
+  display: flex; flex-direction: column; align-items: center; gap: 6px; 
+  font-size: 0.75em; font-weight: 600; padding: 8px 16px; transition: all 0.3s ease; 
+}
+.nav-btn.active { color: var(--primary); transform: scale(1.1); }
+.nav-icon { font-size: 1.8em; }
+.status-badge { 
+  display: inline-block; padding: 6px 14px; border-radius: 20px; 
+  font-size: 0.8em; font-weight: 700; margin-left: 10px; 
+}
+.badge-fresh { background: #d1fae5; color: #065f46; }
+.badge-warning { background: #fef3c7; color: #92400e; }
+.badge-expired { background: #fee2e2; color: #991b1b; }
+.recognized-food { 
+  background: linear-gradient(135deg, #dbeafe, #bfdbfe); 
+  border: 3px solid #3b82f6; padding: 20px; border-radius: 20px; 
+  margin: 20px 0; text-align: center; animation: slideIn 0.5s ease; 
+}
+@keyframes slideIn { from { opacity: 0; transform: translateY(-20px); } to { opacity: 1; transform: translateY(0); } }
+.recognized-food h3 { color: #1e40af; margin-bottom: 10px; font-size: 1.3em; }
+.recognized-food .food-emoji { font-size: 3em; margin: 10px 0; }
+.processing { 
+  text-align: center; padding: 30px; color: var(--gray); 
+  animation: pulse 1.5s infinite; 
+}
+.empty-state { 
+  text-align: center; padding: 50px 20px; color: var(--gray); 
+}
+.empty-state-icon { font-size: 4em; margin-bottom: 20px; opacity: 0.5; }
+</style>
+</head>
+<body>
+
+<div class="container">
+  <header>
+    <div class="logo"><img src="https://agi-prod-file-upload-public-main-use1.s3.amazonaws.com/12d7da1f-3c82-4a7a-b20f-0f76ff61748b" alt="FreshTrack Logo" style="width: 100%; height: 100%; object-fit: contain; border-radius: 50%;"></div>
+    <h1>FreshTrack</h1>
+    <p class="subtitle" id="header-subtitle">Gestão Inteligente do seu Frigorífico</p>
+    <button class="btn-secondary btn" onclick="toggleLanguage()" style="padding: 10px 20px; font-size: 0.9em; margin-top: 10px;">
+      <span id="lang-btn-text">🌐 Switch to English</span>
+    </button>
+  </header>
+
+  <!-- TAB 1: SCANNER -->
+  <div id="tab-scanner" class="tab-contents active">
+    <div class="card scanner">
+      <h2 style="margin-bottom: 20px; color: var(--dark);" id="scanner-title">📸 Escanear Alimento</h2>
+      <p style="color: var(--gray); margin-bottom: 20px;" id="scanner-subtitle">Tire foto do rótulo ou código de barras</p>
+      
+      <input type="file" id="photo-input" accept="image/*" capture="environment" style="display: none;">
+      <button class="btn" onclick="document.getElementById('photo-input').click()" id="take-photo-btn">📷 Tirar Foto</button>
+      
+      <img id="photo-preview" alt="Preview">
+      
+      <div id="processing-message" class="processing" style="display: none;">
+        <div style="font-size: 2em; margin-bottom: 10px;">⏳</div>
+        <p id="processing-text">A analisar imagem e reconhecer alimento...</p>
+      </div>
+
+      <div id="recognized-result" class="recognized-food" style="display: none;">
+        <h3 id="recognized-title">Alimento Reconhecido:</h3>
+        <div class="food-emoji" id="result-emoji">🍎</div>
+        <div style="font-size: 1.4em; font-weight: 700; color: var(--dark); margin: 10px 0;" id="result-name">Maçã</div>
+        <div style="color: var(--gray); margin: 10px 0;" id="result-category">Categoria: Fruta</div>
+      </div>
+      
+      <div id="add-form" style="display: none;">
+        <label id="label-food-name">Nome do Alimento</label>
+        <input type="text" id="food-name" placeholder="Ex: Leite, Queijo, Tomate">
+        
+        <label id="label-category">Categoria</label>
+        <select id="food-category">
+          <option value="frutas">🍎 Frutas</option>
+          <option value="legumes">🥕 Legumes</option>
+          <option value="verduras">🥬 Verduras</option>
+          <option value="carne">🥩 Carne</option>
+          <option value="peixe">🐟 Peixe</option>
+          <option value="lacticinios">🥛 Laticínios</option>
+          <option value="ovos">🥚 Ovos</option>
+          <option value="pao">🍞 Pão</option>
+          <option value="outros">📦 Outros</option>
+        </select>
+        
+        <label id="label-quantity">Quantidade</label>
+        <input type="number" id="food-quantity" value="1" min="1">
+        
+        <label id="label-expiry">Data de Validade</label>
+        <input type="date" id="food-expiry">
+        
+        <button class="btn" onclick="addFood()" id="add-btn">✅ Adicionar ao Inventário</button>
+        <button class="btn-secondary btn" onclick="resetScanner()" id="new-photo-btn">🔄 Nova Foto</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- TAB 2: INVENTÁRIO -->
+  <div id="tab-inventory" class="tab-contents">
+    <div class="card">
+      <h2 style="margin-bottom: 20px; color: var(--dark);" id="inventory-title">📦 Inventário do Frigorífico</h2>
+      <div id="inventory-list"></div>
+    </div>
+  </div>
+
+  <!-- TAB 3: RECEITAS -->
+  <div id="tab-recipes" class="tab-contents">
+    <div class="card">
+      <h2 style="margin-bottom: 20px; color: var(--dark);" id="recipes-title">👨‍🍳 Receitas Sugeridas</h2>
+      <p style="color: var(--gray); margin-bottom: 20px;" id="recipes-subtitle">Baseadas nos alimentos do seu frigorífico</p>
+      <div id="recipes-list"></div>
+    </div>
+  </div>
+
+  <!-- TAB 4: DICAS -->
+  <div id="tab-tips" class="tab-contents">
+    <div class="card">
+      <h2 style="margin-bottom: 20px; color: var(--dark);" id="tips-title">💡 Dicas de Conservação</h2>
+      <div id="tips-list"></div>
+    </div>
+  </div>
+
+  <!-- TAB 5: LISTA DE COMPRAS -->
+  <div id="tab-shopping" class="tab-contents">
+    <div class="card">
+      <h2 style="margin-bottom: 20px; color: var(--dark);" id="shopping-title">🛒 Lista de Compras</h2>
+      <p style="color: var(--gray); margin-bottom: 20px;" id="shopping-subtitle">Alimentos a acabar que costuma usar</p>
+      <div id="shopping-list"></div>
+    </div>
+  </div>
+</div>
+
+<!-- NAVEGAÇÃO INFERIOR -->
+<div class="bottom-nav">
+  <button class="nav-btn active" onclick="switchTab('scanner')">
+    <span class="nav-icon">📸</span>
+    <span class="nav-text" id="nav-scanner">Scanner</span>
+  </button>
+  <button class="nav-btn" onclick="switchTab('inventory')">
+    <span class="nav-icon">📦</span>
+    <span class="nav-text" id="nav-inventory">Inventário</span>
+  </button>
+  <button class="nav-btn" onclick="switchTab('recipes')">
+    <span class="nav-icon">👨‍🍳</span>
+    <span class="nav-text" id="nav-recipes">Receitas</span>
+  </button>
+  <button class="nav-btn" onclick="switchTab('tips')">
+    <span class="nav-icon">💡</span>
+    <span class="nav-text" id="nav-tips">Dicas</span>
+  </button>
+  <button class="nav-btn" onclick="switchTab('shopping')">
+    <span class="nav-icon">🛒</span>
+    <span class="nav-text" id="nav-shopping">Compras</span>
+  </button>
+</div>
+
+<script>
+// Sistema de idiomas
+let currentLanguage = localStorage.getItem('language') || 'pt';
+
+const translations = {
+  pt: {
+    headerSubtitle: 'Gestão Inteligente do seu Frigorífico',
+    langBtn: '🌐 Switch to English',
+    scannerTitle: '📸 Escanear Alimento',
+    scannerSubtitle: 'Tire foto do rótulo ou código de barras',
+    takePhotoBtn: '📷 Tirar Foto',
+    processingText: 'A analisar imagem e reconhecer alimento...',
+    recognizedTitle: 'Alimento Reconhecido:',
+    resultCategory: 'Categoria:',
+    labelFoodName: 'Nome do Alimento',
+    foodNamePlaceholder: 'Ex: Leite, Queijo, Tomate',
+    labelCategory: 'Categoria',
+    labelQuantity: 'Quantidade',
+    labelExpiry: 'Data de Validade',
+    addBtn: '✅ Adicionar ao Inventário',
+    newPhotoBtn: '🔄 Nova Foto',
+    inventoryTitle: '📦 Inventário do Frigorífico',
+    recipesTitle: '👨‍🍳 Receitas Sugeridas',
+    recipesSubtitle: 'Baseadas nos alimentos do seu frigorífico',
+    tipsTitle: '💡 Dicas de Conservação',
+    shoppingTitle: '🛒 Lista de Compras',
+    shoppingSubtitle: 'Alimentos a acabar que costuma usar',
+    navScanner: 'Scanner',
+    navInventory: 'Inventário',
+    navRecipes: 'Receitas',
+    navTips: 'Dicas',
+    navShopping: 'Compras',
+    categoryFrutas: '🍎 Frutas',
+    categoryLegumes: '🥕 Legumes',
+    categoryVerduras: '🥬 Verduras',
+    categoryCarne: '🥩 Carne',
+    categoryPeixe: '🐟 Peixe',
+    categoryLacticinios: '🥛 Laticínios',
+    categoryOvos: '🥚 Ovos',
+    categoryPao: '🍞 Pão',
+    categoryOutros: '📦 Outros',
+    addSuccess: '✅ Alimento adicionado com sucesso!',
+    fillFields: 'Por favor, preencha todos os campos!',
+    confirmDelete: 'Tem certeza que deseja remover este alimento?',
+    emptyInventory: 'Inventário vazio<br>Adicione alimentos usando o scanner',
+    emptyRecipes: 'Adicione alimentos ao inventário<br>para receber sugestões de receitas',
+    emptyTips: 'Adicione alimentos para receber dicas personalizadas',
+    emptyShoppingList: 'Lista de compras vazia<br>Volte mais tarde!',
+    statusFresh: 'Fresco',
+    statusExpiring: 'A expirar',
+    statusExpired: 'Expirado',
+    validityLabel: 'Validade:',
+    quantityLabel: 'Quantidade:',
+    daysRemaining: 'dias restantes',
+    expired: 'EXPIRADO',
+    deleteBtn: '🗑️ Remover',
+    availableIngredients: 'Ingredientes disponíveis:',
+    needs: 'Necessita:',
+    frequentItem: '💡 Item frequente no seu frigorífico'
+  },
+  en: {
+    headerSubtitle: 'Smart Fridge Management',
+    langBtn: '🌐 Mudar para Português',
+    scannerTitle: '📸 Scan Food',
+    scannerSubtitle: 'Take a photo of the label or barcode',
+    takePhotoBtn: '📷 Take Photo',
+    processingText: 'Analyzing image and recognizing food...',
+    recognizedTitle: 'Recognized Food:',
+    resultCategory: 'Category:',
+    labelFoodName: 'Food Name',
+    foodNamePlaceholder: 'Ex: Milk, Cheese, Tomato',
+    labelCategory: 'Category',
+    labelQuantity: 'Quantity',
+    labelExpiry: 'Expiry Date',
+    addBtn: '✅ Add to Inventory',
+    newPhotoBtn: '🔄 New Photo',
+    inventoryTitle: '📦 Fridge Inventory',
+    recipesTitle: '👨‍🍳 Suggested Recipes',
+    recipesSubtitle: 'Based on your fridge items',
+    tipsTitle: '💡 Storage Tips',
+    shoppingTitle: '🛒 Shopping List',
+    shoppingSubtitle: 'Items running low that you usually use',
+    navScanner: 'Scanner',
+    navInventory: 'Inventory',
+    navRecipes: 'Recipes',
+    navTips: 'Tips',
+    navShopping: 'Shopping',
+    categoryFrutas: '🍎 Fruits',
+    categoryLegumes: '🥕 Vegetables',
+    categoryVerduras: '🥬 Greens',
+    categoryCarne: '🥩 Meat',
+    categoryPeixe: '🐟 Fish',
+    categoryLacticinios: '🥛 Dairy',
+    categoryOvos: '🥚 Eggs',
+    categoryPao: '🍞 Bread',
+    categoryOutros: '📦 Others',
+    addSuccess: '✅ Food added successfully!',
+    fillFields: 'Please fill in all fields!',
+    confirmDelete: 'Are you sure you want to remove this food?',
+    emptyInventory: 'Empty inventory<br>Add food items using the scanner',
+    emptyRecipes: 'Add food to inventory<br>to receive recipe suggestions',
+    emptyTips: 'Add food items to receive personalized tips',
+    emptyShoppingList: 'Shopping list empty<br>Come back later!',
+    statusFresh: 'Fresh',
+    statusExpiring: 'Expiring',
+    statusExpired: 'Expired',
+    validityLabel: 'Expiry:',
+    quantityLabel: 'Quantity:',
+    daysRemaining: 'days remaining',
+    expired: 'EXPIRED',
+    deleteBtn: '🗑️ Remove',
+    availableIngredients: 'Available ingredients:',
+    needs: 'Needs:',
+    frequentItem: '💡 Frequently used item'
+  }
+};
+
+function toggleLanguage() {
+  currentLanguage = currentLanguage === 'pt' ? 'en' : 'pt';
+  localStorage.setItem('language', currentLanguage);
+  updateLanguage();
+  updateInventoryDisplay();
+  if (document.getElementById('tab-recipes').classList.contains('active')) generateRecipes();
+  if (document.getElementById('tab-tips').classList.contains('active')) generateTips();
+  if (document.getElementById('tab-shopping').classList.contains('active')) generateShoppingList();
+}
+
+function updateLanguage() {
+  const t = translations[currentLanguage];
+  
+  document.getElementById('header-subtitle').textContent = t.headerSubtitle;
+  document.getElementById('lang-btn-text').textContent = t.langBtn;
+  document.getElementById('scanner-title').textContent = t.scannerTitle;
+  document.getElementById('scanner-subtitle').textContent = t.scannerSubtitle;
+  document.getElementById('take-photo-btn').textContent = t.takePhotoBtn;
+  document.getElementById('processing-text').textContent = t.processingText;
+  document.getElementById('recognized-title').textContent = t.recognizedTitle;
+  document.getElementById('label-food-name').textContent = t.labelFoodName;
+  document.getElementById('food-name').placeholder = t.foodNamePlaceholder;
+  document.getElementById('label-category').textContent = t.labelCategory;
+  document.getElementById('label-quantity').textContent = t.labelQuantity;
+  document.getElementById('label-expiry').textContent = t.labelExpiry;
+  document.getElementById('add-btn').textContent = t.addBtn;
+  document.getElementById('new-photo-btn').textContent = t.newPhotoBtn;
+  document.getElementById('inventory-title').textContent = t.inventoryTitle;
+  document.getElementById('recipes-title').textContent = t.recipesTitle;
+  document.getElementById('recipes-subtitle').textContent = t.recipesSubtitle;
+  document.getElementById('tips-title').textContent = t.tipsTitle;
+  document.getElementById('shopping-title').textContent = t.shoppingTitle;
+  document.getElementById('shopping-subtitle').textContent = t.shoppingSubtitle;
+  document.getElementById('nav-scanner').textContent = t.navScanner;
+  document.getElementById('nav-inventory').textContent = t.navInventory;
+  document.getElementById('nav-recipes').textContent = t.navRecipes;
+  document.getElementById('nav-tips').textContent = t.navTips;
+  document.getElementById('nav-shopping').textContent = t.navShopping;
+  
+  // Atualizar dropdown de categorias
+  const categorySelect = document.getElementById('food-category');
+  categorySelect.options[0].text = t.categoryFrutas;
+  categorySelect.options[1].text = t.categoryLegumes;
+  categorySelect.options[2].text = t.categoryVerduras;
+  categorySelect.options[3].text = t.categoryCarne;
+  categorySelect.options[4].text = t.categoryPeixe;
+  categorySelect.options[5].text = t.categoryLacticinios;
+  categorySelect.options[6].text = t.categoryOvos;
+  categorySelect.options[7].text = t.categoryPao;
+  categorySelect.options[8].text = t.categoryOutros;
+}
+
+// Base de dados de alimentos portugueses e ingleses com emojis
+const foodDatabase = {
+  // Frutas
+  'maçã': { emoji: '🍎', category: 'frutas', shelf_life: 14 },
+  'banana': { emoji: '🍌', category: 'frutas', shelf_life: 7 },
+  'laranja': { emoji: '🍊', category: 'frutas', shelf_life: 14 },
+  'pera': { emoji: '🍐', category: 'frutas', shelf_life: 10 },
+  'uva': { emoji: '🍇', category: 'frutas', shelf_life: 7 },
+  'morango': { emoji: '🍓', category: 'frutas', shelf_life: 5 },
+  'melancia': { emoji: '🍉', category: 'frutas', shelf_life: 7 },
+  'kiwi': { emoji: '🥝', category: 'frutas', shelf_life: 14 },
+  'limão': { emoji: '🍋', category: 'frutas', shelf_life: 21 },
+  'tangerina': { emoji: '🍊', category: 'frutas', shelf_life: 14 },
+  
+  // Legumes
+  'tomate': { emoji: '🍅', category: 'legumes', shelf_life: 7 },
+  'cenoura': { emoji: '🥕', category: 'legumes', shelf_life: 14 },
+  'batata': { emoji: '🥔', category: 'legumes', shelf_life: 30 },
+  'cebola': { emoji: '🧅', category: 'legumes', shelf_life: 30 },
+  'pimento': { emoji: '🫑', category: 'legumes', shelf_life: 10 },
+  'beringela': { emoji: '🍆', category: 'legumes', shelf_life: 7 },
+  'brocolo': { emoji: '🥦', category: 'verduras', shelf_life: 7 },
+  'pepino': { emoji: '🥒', category: 'legumes', shelf_life: 7 },
+  'courgette': { emoji: '🥒', category: 'legumes', shelf_life: 7 },
+  
+  // Verduras
+  'alface': { emoji: '🥬', category: 'verduras', shelf_life: 7 },
+  'espinafre': { emoji: '🥬', category: 'verduras', shelf_life: 5 },
+  'couve': { emoji: '🥬', category: 'verduras', shelf_life: 7 },
+  
+  // Carnes
+  'frango': { emoji: '🍗', category: 'carne', shelf_life: 3 },
+  'carne': { emoji: '🥩', category: 'carne', shelf_life: 3 },
+  'bife': { emoji: '🥩', category: 'carne', shelf_life: 3 },
+  'porco': { emoji: '🥓', category: 'carne', shelf_life: 3 },
+  'fiambre': { emoji: '🥓', category: 'carne', shelf_life: 7 },
+  'chouriço': { emoji: '🌭', category: 'carne', shelf_life: 30 },
+  'alheira': { emoji: '🌭', category: 'carne', shelf_life: 30 },
+  
+  // Peixe
+  'peixe': { emoji: '🐟', category: 'peixe', shelf_life: 2 },
+  'bacalhau': { emoji: '🐟', category: 'peixe', shelf_life: 90 },
+  'salmão': { emoji: '🐟', category: 'peixe', shelf_life: 2 },
+  'sardinha': { emoji: '🐟', category: 'peixe', shelf_life: 2 },
+  'atum': { emoji: '🐟', category: 'peixe', shelf_life: 2 },
+  'polvo': { emoji: '🐙', category: 'peixe', shelf_life: 2 },
+  
+  // Laticínios
+  'leite': { emoji: '🥛', category: 'lacticinios', shelf_life: 7 },
+  'queijo': { emoji: '🧀', category: 'lacticinios', shelf_life: 14 },
+  'iogurte': { emoji: '🥛', category: 'lacticinios', shelf_life: 14 },
+  'manteiga': { emoji: '🧈', category: 'lacticinios', shelf_life: 30 },
+  'natas': { emoji: '🥛', category: 'lacticinios', shelf_life: 7 },
+  
+  // Ovos
+  'ovo': { emoji: '🥚', category: 'ovos', shelf_life: 21 },
+  'ovos': { emoji: '🥚', category: 'ovos', shelf_life: 21 },
+  
+  // Pão
+  'pão': { emoji: '🍞', category: 'pao', shelf_life: 3 },
+  'broa': { emoji: '🍞', category: 'pao', shelf_life: 5 },
+  'bolo': { emoji: '🍰', category: 'pao', shelf_life: 7 },
+  'bread': { emoji: '🍞', category: 'pao', shelf_life: 3 },
+  'cake': { emoji: '🍰', category: 'pao', shelf_life: 7 },
+  
+  // Outros
+  'arroz': { emoji: '🍚', category: 'outros', shelf_life: 365 },
+  'massa': { emoji: '🍝', category: 'outros', shelf_life: 365 },
+  'feijão': { emoji: '🫘', category: 'outros', shelf_life: 365 },
+  'azeite': { emoji: '🫒', category: 'outros', shelf_life: 365 },
+  
+  // Produtos de supermercado (PT)
+  'iogurte grego': { emoji: '🥛', category: 'lacticinios', shelf_life: 14 },
+  'iogurte natural': { emoji: '🥛', category: 'lacticinios', shelf_life: 14 },
+  'natas frescas': { emoji: '🥛', category: 'lacticinios', shelf_life: 7 },
+  'requeijão': { emoji: '🧀', category: 'lacticinios', shelf_life: 21 },
+  'mozarela': { emoji: '🧀', category: 'lacticinios', shelf_life: 14 },
+  'mozzarella': { emoji: '🧀', category: 'lacticinios', shelf_life: 14 },
+  'philadelphia': { emoji: '🧀', category: 'lacticinios', shelf_life: 30 },
+  'queijo fresco': { emoji: '🧀', category: 'lacticinios', shelf_life: 7 },
+  'queijo flamengo': { emoji: '🧀', category: 'lacticinios', shelf_life: 30 },
+  'queijo serra': { emoji: '🧀', category: 'lacticinios', shelf_life: 21 },
+  'danone': { emoji: '🥛', category: 'lacticinios', shelf_life: 14 },
+  'mimosa': { emoji: '🥛', category: 'lacticinios', shelf_life: 7 },
+  'agros': { emoji: '🥛', category: 'lacticinios', shelf_life: 7 },
+  'parmalat': { emoji: '🥛', category: 'lacticinios', shelf_life: 7 },
+  'president': { emoji: '🧈', category: 'lacticinios', shelf_life: 30 },
+  'saloio': { emoji: '🥚', category: 'ovos', shelf_life: 21 },
+  'paiva': { emoji: '🥛', category: 'lacticinios', shelf_life: 7 },
+  'açores': { emoji: '🥛', category: 'lacticinios', shelf_life: 7 },
+  
+  // Carnes processadas
+  'salsicha': { emoji: '🌭', category: 'carne', shelf_life: 10 },
+  'bacon': { emoji: '🥓', category: 'carne', shelf_life: 14 },
+  'presunto': { emoji: '🥓', category: 'carne', shelf_life: 21 },
+  'mortadela': { emoji: '🥓', category: 'carne', shelf_life: 14 },
+  'salpicão': { emoji: '🌭', category: 'carne', shelf_life: 30 },
+  'paio': { emoji: '🌭', category: 'carne', shelf_life: 30 },
+  'linguiça': { emoji: '🌭', category: 'carne', shelf_life: 30 },
+  'farinheira': { emoji: '🌭', category: 'carne', shelf_life: 30 },
+  
+  // Bebidas e molhos
+  'sumo': { emoji: '🧃', category: 'outros', shelf_life: 7 },
+  'refrigerante': { emoji: '🥤', category: 'outros', shelf_life: 90 },
+  'cerveja': { emoji: '🍺', category: 'outros', shelf_life: 180 },
+  'vinho': { emoji: '🍷', category: 'outros', shelf_life: 365 },
+  'ketchup': { emoji: '🍅', category: 'outros', shelf_life: 90 },
+  'maionese': { emoji: '🥚', category: 'outros', shelf_life: 60 },
+  'mostarda': { emoji: '🌭', category: 'outros', shelf_life: 90 },
+  'molho tomate': { emoji: '🍅', category: 'outros', shelf_life: 365 },
+  
+  // Produtos congelados
+  'pizza congelada': { emoji: '🍕', category: 'outros', shelf_life: 180 },
+  'gelado': { emoji: '🍨', category: 'outros', shelf_life: 90 },
+  'ervilhas congeladas': { emoji: '🫛', category: 'legumes', shelf_life: 365 },
+  'espinafres congelados': { emoji: '🥬', category: 'verduras', shelf_life: 365 },
+  
+  // English names
+  'apple': { emoji: '🍎', category: 'frutas', shelf_life: 14 },
+  'banana': { emoji: '🍌', category: 'frutas', shelf_life: 7 },
+  'orange': { emoji: '🍊', category: 'frutas', shelf_life: 14 },
+  'pear': { emoji: '🍐', category: 'frutas', shelf_life: 10 },
+  'grape': { emoji: '🍇', category: 'frutas', shelf_life: 7 },
+  'strawberry': { emoji: '🍓', category: 'frutas', shelf_life: 5 },
+  'watermelon': { emoji: '🍉', category: 'frutas', shelf_life: 7 },
+  'kiwi': { emoji: '🥝', category: 'frutas', shelf_life: 14 },
+  'lemon': { emoji: '🍋', category: 'frutas', shelf_life: 21 },
+  'tomato': { emoji: '🍅', category: 'legumes', shelf_life: 7 },
+  'carrot': { emoji: '🥕', category: 'legumes', shelf_life: 14 },
+  'potato': { emoji: '🥔', category: 'legumes', shelf_life: 30 },
+  'onion': { emoji: '🧅', category: 'legumes', shelf_life: 30 },
+  'pepper': { emoji: '🫑', category: 'legumes', shelf_life: 10 },
+  'eggplant': { emoji: '🍆', category: 'legumes', shelf_life: 7 },
+  'broccoli': { emoji: '🥦', category: 'verduras', shelf_life: 7 },
+  'cucumber': { emoji: '🥒', category: 'legumes', shelf_life: 7 },
+  'lettuce': { emoji: '🥬', category: 'verduras', shelf_life: 7 },
+  'spinach': { emoji: '🥬', category: 'verduras', shelf_life: 5 },
+  'cabbage': { emoji: '🥬', category: 'verduras', shelf_life: 7 },
+  'chicken': { emoji: '🍗', category: 'carne', shelf_life: 3 },
+  'meat': { emoji: '🥩', category: 'carne', shelf_life: 3 },
+  'beef': { emoji: '🥩', category: 'carne', shelf_life: 3 },
+  'steak': { emoji: '🥩', category: 'carne', shelf_life: 3 },
+  'pork': { emoji: '🥓', category: 'carne', shelf_life: 3 },
+  'ham': { emoji: '🥓', category: 'carne', shelf_life: 7 },
+  'sausage': { emoji: '🌭', category: 'carne', shelf_life: 30 },
+  'fish': { emoji: '🐟', category: 'peixe', shelf_life: 2 },
+  'cod': { emoji: '🐟', category: 'peixe', shelf_life: 90 },
+  'salmon': { emoji: '🐟', category: 'peixe', shelf_life: 2 },
+  'sardine': { emoji: '🐟', category: 'peixe', shelf_life: 2 },
+  'tuna': { emoji: '🐟', category: 'peixe', shelf_life: 2 },
+  'octopus': { emoji: '🐙', category: 'peixe', shelf_life: 2 },
+  'milk': { emoji: '🥛', category: 'lacticinios', shelf_life: 7 },
+  'cheese': { emoji: '🧀', category: 'lacticinios', shelf_life: 14 },
+  'yogurt': { emoji: '🥛', category: 'lacticinios', shelf_life: 14 },
+  'butter': { emoji: '🧈', category: 'lacticinios', shelf_life: 30 },
+  'cream': { emoji: '🥛', category: 'lacticinios', shelf_life: 7 },
+  'egg': { emoji: '🥚', category: 'ovos', shelf_life: 21 },
+  'eggs': { emoji: '🥚', category: 'ovos', shelf_life: 21 },
+  'rice': { emoji: '🍚', category: 'outros', shelf_life: 365 },
+  'pasta': { emoji: '🍝', category: 'outros', shelf_life: 365 },
+  'beans': { emoji: '🫘', category: 'outros', shelf_life: 365 },
+  'olive oil': { emoji: '🫒', category: 'outros', shelf_life: 365 },
+  
+  // Supermarket products (EN)
+  'greek yogurt': { emoji: '🥛', category: 'lacticinios', shelf_life: 14 },
+  'natural yogurt': { emoji: '🥛', category: 'lacticinios', shelf_life: 14 },
+  'fresh cream': { emoji: '🥛', category: 'lacticinios', shelf_life: 7 },
+  'cottage cheese': { emoji: '🧀', category: 'lacticinios', shelf_life: 21 },
+  'mozzarella': { emoji: '🧀', category: 'lacticinios', shelf_life: 14 },
+  'cream cheese': { emoji: '🧀', category: 'lacticinios', shelf_life: 30 },
+  'fresh cheese': { emoji: '🧀', category: 'lacticinios', shelf_life: 7 },
+  'cheddar': { emoji: '🧀', category: 'lacticinios', shelf_life: 30 },
+  'parmesan': { emoji: '🧀', category: 'lacticinios', shelf_life: 60 },
+  
+  // Processed meats
+  'sausage': { emoji: '🌭', category: 'carne', shelf_life: 10 },
+  'bacon': { emoji: '🥓', category: 'carne', shelf_life: 14 },
+  'prosciutto': { emoji: '🥓', category: 'carne', shelf_life: 21 },
+  'salami': { emoji: '🥓', category: 'carne', shelf_life: 30 },
+  'pepperoni': { emoji: '🌭', category: 'carne', shelf_life: 21 },
+  'chorizo': { emoji: '🌭', category: 'carne', shelf_life: 30 },
+  
+  // Drinks and sauces
+  'juice': { emoji: '🧃', category: 'outros', shelf_life: 7 },
+  'soda': { emoji: '🥤', category: 'outros', shelf_life: 90 },
+  'beer': { emoji: '🍺', category: 'outros', shelf_life: 180 },
+  'wine': { emoji: '🍷', category: 'outros', shelf_life: 365 },
+  'ketchup': { emoji: '🍅', category: 'outros', shelf_life: 90 },
+  'mayonnaise': { emoji: '🥚', category: 'outros', shelf_life: 60 },
+  'mustard': { emoji: '🌭', category: 'outros', shelf_life: 90 },
+  'tomato sauce': { emoji: '🍅', category: 'outros', shelf_life: 365 },
+  
+  // Frozen products
+  'frozen pizza': { emoji: '🍕', category: 'outros', shelf_life: 180 },
+  'ice cream': { emoji: '🍨', category: 'outros', shelf_life: 90 },
+  'frozen peas': { emoji: '🫛', category: 'legumes', shelf_life: 365 },
+  'frozen spinach': { emoji: '🥬', category: 'verduras', shelf_life: 365 },
+};
+
+// Armazenamento local
+let inventory = JSON.parse(localStorage.getItem('inventory')) || [];
+let userPreferences = JSON.parse(localStorage.getItem('userPreferences')) || {};
+
+// Navegar entre tabs
+function switchTab(tabName) {
+  document.querySelectorAll('.tab-contents').forEach(tab => tab.classList.remove('active'));
+  document.querySelectorAll('.nav-btn').forEach(btn => btn.classList.remove('active'));
+  
+  document.getElementById(`tab-${tabName}`).classList.add('active');
+  event.target.closest('.nav-btn').classList.add('active');
+  
+  if (tabName === 'inventory') updateInventoryDisplay();
+  if (tabName === 'recipes') generateRecipes();
+  if (tabName === 'tips') generateTips();
+  if (tabName === 'shopping') generateShoppingList();
+}
+
+// Processar foto e reconhecer alimento
+document.getElementById('photo-input').addEventListener('change', function(e) {
+  const file = e.target.files[0];
+  if (!file) return;
+  
+  const reader = new FileReader();
+  reader.onload = function(event) {
+    const img = document.getElementById('photo-preview');
+    img.src = event.target.result;
+    img.style.display = 'block';
+    
+    document.getElementById('processing-message').style.display = 'block';
+    document.getElementById('recognized-result').style.display = 'none';
+    document.getElementById('add-form').style.display = 'none';
+    
+    recognizeFood(event.target.result);
+  };
+  reader.readAsDataURL(file);
+});
+
+// Reconhecer alimento via VISÃO DE IMAGEM + OCR (dual mode)
+async function recognizeFood(imageData) {
+  try {
+    // MODO 1: Tentar reconhecimento visual primeiro (TensorFlow MobileNet)
+    const visualRecognition = await recognizeFoodVisually(imageData);
+    
+    if (visualRecognition) {
+      setTimeout(() => {
+        document.getElementById('processing-message').style.display = 'none';
+        showRecognizedFood(visualRecognition);
+      }, 500);
+      return;
+    }
+    
+    // MODO 2: Fallback para OCR se reconhecimento visual falhar
+    Tesseract.recognize(imageData, 'por+eng', {
+      logger: m => console.log(m)
+    }).then(({ data: { text } }) => {
+      console.log('Texto extraído:', text);
+      
+      const recognizedFood = identifyFood(text);
+      
+      setTimeout(() => {
+        document.getElementById('processing-message').style.display = 'none';
+        
+        if (recognizedFood) {
+          showRecognizedFood(recognizedFood);
+        } else {
+          document.getElementById('add-form').style.display = 'block';
+          document.getElementById('food-name').value = '';
+        }
+      }, 1000);
+    });
+  } catch (error) {
+    console.error('Erro no reconhecimento:', error);
+    document.getElementById('processing-message').style.display = 'none';
+    document.getElementById('add-form').style.display = 'block';
+  }
+}
+
+// Reconhecimento visual usando TensorFlow.js + MobileNet
+async function recognizeFoodVisually(imageData) {
+  try {
+    // Carregar modelo MobileNet (cache automático)
+    const model = await mobilenet.load();
+    
+    // Criar elemento de imagem temporário
+    const img = new Image();
+    img.src = imageData;
+    
+    await new Promise((resolve) => {
+      img.onload = resolve;
+    });
+    
+    // Fazer predição
+    const predictions = await model.classify(img);
+    console.log('Predições visuais:', predictions);
+    
+    // Processar melhor predição (maior probabilidade)
+    if (predictions && predictions.length > 0) {
+      const bestPrediction = predictions[0];
+      
+      // Mapear predição do MobileNet para nosso banco de dados
+      const mappedFood = mapMobileNetToFood(bestPrediction.className);
+      
+      if (mappedFood) {
+        return mappedFood;
+      }
+    }
+    
+    return null;
+  } catch (error) {
+    console.error('Erro no reconhecimento visual:', error);
+    return null;
+  }
+}
+
+// Mapear resultados do MobileNet para base de dados de alimentos
+function mapMobileNetToFood(className) {
+  const lowerClass = className.toLowerCase();
+  
+  // Mapeamento direto de classes MobileNet para alimentos
+  const mobilenetMapping = {
+    // Frutas
+    'banana': 'banana',
+    'lemon': 'limão',
+    'orange': 'laranja',
+    'pineapple': 'banana', // Exemplo genérico
+    'strawberry': 'morango',
+    'apple': 'maçã',
+    'granny smith': 'maçã',
+    'custard apple': 'maçã',
+    
+    // Legumes e Verduras
+    'bell pepper': 'pimento',
+    'cucumber': 'pepino',
+    'zucchini': 'courgette',
+    'cauliflower': 'brocolo',
+    'broccoli': 'brocolo',
+    'head cabbage': 'couve',
+    'artichoke': 'alcachofra',
+    'mushroom': 'cogumelo',
+    'tomato': 'tomate',
+    'butternut squash': 'abóbora',
+    
+    // Carnes
+    'meat loaf': 'carne',
+    'steak': 'bife',
+    'barbecue': 'carne',
+    'hotdog': 'chouriço',
+    'sausage': 'chouriço',
+    
+    // Peixe
+    'tench': 'peixe',
+    'goldfish': 'peixe',
+    
+    // Laticínios
+    'milk can': 'leite',
+    'eggnog': 'leite',
+    'ice cream': 'gelado',
+    'yogurt': 'iogurte',
+    'dairy product': 'leite',
+    'half gallon': 'leite',
+    
+    // Marcas portuguesas comuns
+    'danone': 'iogurte',
+    'mimosa': 'leite',
+    'agros': 'leite',
+    'parmalat': 'leite',
+    'president': 'manteiga',
+    'philadelphia': 'queijo',
+    'açores': 'leite',
+    'paiva': 'leite',
+    
+    // Ovos
+    'egg': 'ovo',
+    
+    // Pão e Massas
+    'bagel': 'pão',
+    'pretzel': 'pão',
+    'french loaf': 'pão',
+    'pizza': 'pão',
+    'cheeseburger': 'pão',
+    'hotdog': 'pão',
+    'burrito': 'pão',
+    'guacamole': 'tomate',
+    'carbonara': 'massa',
+    
+    // Outros
+    'espresso': 'café',
+    'cup': 'café',
+    'plate': 'prato',
+    'bowl': 'tigela',
+  };
+  
+  // Procurar correspondência direta
+  for (const [key, value] of Object.entries(mobilenetMapping)) {
+    if (lowerClass.includes(key)) {
+      const foodData = foodDatabase[value];
+      if (foodData) {
+        return {
+          name: value.charAt(0).toUpperCase() + value.slice(1),
+          emoji: foodData.emoji,
+          category: foodData.category,
+          shelf_life: foodData.shelf_life,
+          confidence: 'alta'
+        };
+      }
+    }
+  }
+  
+  // Procurar palavras-chave na base de dados existente
+  for (const [foodName, foodData] of Object.entries(foodDatabase)) {
+    if (lowerClass.includes(foodName) || foodName.includes(lowerClass.split(',')[0])) {
+      return {
+        name: foodName.charAt(0).toUpperCase() + foodName.slice(1),
+        emoji: foodData.emoji,
+        category: foodData.category,
+        shelf_life: foodData.shelf_life,
+        confidence: 'média'
+      };
+    }
+  }
+  
+  return null;
+}
+
+// Identificar alimento no texto extraído
+function identifyFood(text) {
+  const textLower = text.toLowerCase()
+    .normalize('NFD').replace(/[\u0300-\u036f]/g, ''); // Remove acentos
+  
+  // Procurar na base de dados
+  for (const [foodName, foodData] of Object.entries(foodDatabase)) {
+    const foodNameClean = foodName.normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+    
+    if (textLower.includes(foodNameClean)) {
+      return {
+        name: foodName.charAt(0).toUpperCase() + foodName.slice(1),
+        emoji: foodData.emoji,
+        category: foodData.category,
+        shelf_life: foodData.shelf_life
+      };
+    }
+  }
+  
+  // Palavras-chave genéricas expandidas
+  const keywords = {
+    'leite': 'leite', 'milk': 'leite',
+    'queijo': 'queijo', 'cheese': 'queijo',
+    'iogurte': 'iogurte', 'yogurt': 'iogurte', 'yoghurt': 'iogurte',
+    'manteiga': 'manteiga', 'butter': 'manteiga',
+    'ovo': 'ovo', 'egg': 'ovo', 'ovos': 'ovo',
+    'frango': 'frango', 'chicken': 'frango',
+    'carne': 'carne', 'meat': 'carne', 'beef': 'carne',
+    'peixe': 'peixe', 'fish': 'peixe',
+    'tomate': 'tomate', 'tomato': 'tomate',
+    'batata': 'batata', 'potato': 'batata',
+    'natas': 'natas', 'cream': 'natas',
+    'presunto': 'presunto', 'ham': 'fiambre',
+    'bacon': 'bacon',
+    'salsicha': 'salsicha', 'sausage': 'salsicha',
+    'sumo': 'sumo', 'juice': 'sumo',
+    'cerveja': 'cerveja', 'beer': 'cerveja',
+    
+    // Marcas portuguesas
+    'danone': 'iogurte',
+    'mimosa': 'leite',
+    'agros': 'leite',
+    'parmalat': 'leite',
+    'president': 'manteiga',
+    'philadelphia': 'queijo',
+    'saloio': 'ovo',
+    'paiva': 'leite',
+    'açores': 'leite',
+    
+    // Termos de validade (para melhor OCR)
+    'validade': 'expiry',
+    'consumir': 'expiry',
+    'expire': 'expiry',
+    'best before': 'expiry',
+    'use by': 'expiry',
+  };
+  
+  for (const [keyword, foodName] of Object.entries(keywords)) {
+    if (textLower.includes(keyword) && foodDatabase[foodName]) {
+      const foodData = foodDatabase[foodName];
+      return {
+        name: foodName.charAt(0).toUpperCase() + foodName.slice(1),
+        emoji: foodData.emoji,
+        category: foodData.category,
+        shelf_life: foodData.shelf_life
+      };
+    }
+  }
+  
+  return null;
+}
+
+// Mostrar resultado do reconhecimento
+function showRecognizedFood(food) {
+  document.getElementById('recognized-result').style.display = 'block';
+  document.getElementById('result-emoji').textContent = food.emoji;
+  document.getElementById('result-name').textContent = food.name;
+  
+  const categoryNames = {
+    pt: {
+      'frutas': 'Frutas',
+      'legumes': 'Legumes',
+      'verduras': 'Verduras',
+      'carne': 'Carne',
+      'peixe': 'Peixe',
+      'lacticinios': 'Laticínios',
+      'ovos': 'Ovos',
+      'pao': 'Pão',
+      'outros': 'Outros'
+    },
+    en: {
+      'frutas': 'Fruits',
+      'legumes': 'Vegetables',
+      'verduras': 'Greens',
+      'carne': 'Meat',
+      'peixe': 'Fish',
+      'lacticinios': 'Dairy',
+      'ovos': 'Eggs',
+      'pao': 'Bread',
+      'outros': 'Others'
+    }
+  };
+  
+  const t = translations[currentLanguage];
+  document.getElementById('result-category').textContent = `${t.resultCategory} ${categoryNames[currentLanguage][food.category]}`;
+  
+  // Preencher formulário
+  document.getElementById('food-name').value = food.name;
+  document.getElementById('food-category').value = food.category;
+  
+  // Calcular data de validade sugerida
+  const expiryDate = new Date();
+  expiryDate.setDate(expiryDate.getDate() + food.shelf_life);
+  document.getElementById('food-expiry').value = expiryDate.toISOString().split('T')[0];
+  
+  document.getElementById('add-form').style.display = 'block';
+}
+
+// Resetar scanner
+function resetScanner() {
+  document.getElementById('photo-preview').style.display = 'none';
+  document.getElementById('recognized-result').style.display = 'none';
+  document.getElementById('add-form').style.display = 'none';
+  document.getElementById('photo-input').value = '';
+}
+
+// Adicionar alimento ao inventário
+function addFood() {
+  const name = document.getElementById('food-name').value;
+  const category = document.getElementById('food-category').value;
+  const quantity = parseInt(document.getElementById('food-quantity').value);
+  const expiry = document.getElementById('food-expiry').value;
+  
+  const t = translations[currentLanguage];
+  
+  if (!name || !expiry) {
+    alert(t.fillFields);
+    return;
+  }
+  
+  const food = {
+    id: Date.now(),
+    name,
+    category,
+    quantity,
+    expiry,
+    addedDate: new Date().toISOString()
+  };
+  
+  inventory.push(food);
+  localStorage.setItem('inventory', JSON.stringify(inventory));
+  
+  // Atualizar preferências do utilizador
+  userPreferences[name] = (userPreferences[name] || 0) + 1;
+  localStorage.setItem('userPreferences', JSON.stringify(userPreferences));
+  
+  alert(t.addSuccess);
+  resetScanner();
+  switchTab('inventory');
+}
+
+// Atualizar visualização do inventário
+function updateInventoryDisplay() {
+  const list = document.getElementById('inventory-list');
+  const t = translations[currentLanguage];
+  
+  if (inventory.length === 0) {
+    list.innerHTML = `<div class="empty-state"><div class="empty-state-icon">📦</div><p>${t.emptyInventory}</p></div>`;
+    return;
+  }
+  
+  const sorted = inventory.sort((a, b) => new Date(a.expiry) - new Date(b.expiry));
+  
+  list.innerHTML = sorted.map(item => {
+    const daysUntilExpiry = Math.ceil((new Date(item.expiry) - new Date()) / (1000 * 60 * 60 * 24));
+    let statusClass = 'food-item';
+    let statusBadge = `<span class="status-badge badge-fresh">${t.statusFresh}</span>`;
+    
+    if (daysUntilExpiry < 0) {
+      statusClass = 'food-item expired';
+      statusBadge = `<span class="status-badge badge-expired">${t.statusExpired}</span>`;
+    } else if (daysUntilExpiry <= 3) {
+      statusClass = 'food-item expiring-soon';
+      statusBadge = `<span class="status-badge badge-warning">${t.statusExpiring}</span>`;
+    }
+    
+    const emoji = getEmojiForCategory(item.category);
+    
+    return `
+      <div class="${statusClass}">
+        <div class="food-name">
+          <span class="food-emoji">${emoji}</span>
+          ${item.name}
+          ${statusBadge}
+        </div>
+        <div class="food-details">📅 ${t.validityLabel} ${new Date(item.expiry).toLocaleDateString(currentLanguage === 'pt' ? 'pt-PT' : 'en-US')}</div>
+        <div class="food-details">📊 ${t.quantityLabel} ${item.quantity}</div>
+        <div class="food-details">⏱️ ${daysUntilExpiry >= 0 ? `${daysUntilExpiry} ${t.daysRemaining}` : t.expired}</div>
+        <button class="delete-btn" onclick="deleteFood(${item.id})">${t.deleteBtn}</button>
+      </div>
+    `;
+  }).join('');
+}
+
+// Obter emoji para categoria
+function getEmojiForCategory(category) {
+  const emojis = {
+    'frutas': '🍎',
+    'legumes': '🥕',
+    'verduras': '🥬',
+    'carne': '🥩',
+    'peixe': '🐟',
+    'lacticinios': '🥛',
+    'ovos': '🥚',
+    'pao': '🍞',
+    'outros': '📦'
+  };
+  return emojis[category] || '📦';
+}
+
+// Eliminar alimento
+function deleteFood(id) {
+  const t = translations[currentLanguage];
+  if (confirm(t.confirmDelete)) {
+    inventory = inventory.filter(item => item.id !== id);
+    localStorage.setItem('inventory', JSON.stringify(inventory));
+    updateInventoryDisplay();
+  }
+}
+
+// Gerar receitas baseadas no inventário
+function generateRecipes() {
+  const list = document.getElementById('recipes-list');
+  const t = translations[currentLanguage];
+  
+  if (inventory.length === 0) {
+    list.innerHTML = `<div class="empty-state"><div class="empty-state-icon">👨‍🍳</div><p>${t.emptyRecipes}</p></div>`;
+    return;
+  }
+  
+  const recipes = [
+    {
+      name: currentLanguage === 'pt' ? 'Bacalhau à Brás' : 'Portuguese Cod with Potatoes',
+      ingredients: ['bacalhau', 'ovo', 'batata', 'cebola'],
+      instructions: currentLanguage === 'pt' ? 'Desfie o bacalhau, frite batata palha, misture ovos batidos e finalize com cebola.' : 'Shred cod, fry potato sticks, mix beaten eggs and finish with onions.',
+      time: '30 min',
+      difficulty: currentLanguage === 'pt' ? 'Médio' : 'Medium',
+      emoji: '🐟'
+    },
+    {
+      name: currentLanguage === 'pt' ? 'Frango Assado com Batatas' : 'Roasted Chicken with Potatoes',
+      ingredients: ['frango', 'batata', 'cebola', 'azeite'],
+      instructions: currentLanguage === 'pt' ? 'Tempere o frango, disponha as batatas em volta, regue com azeite e asse a 180°C por 45min.' : 'Season chicken, arrange potatoes around, drizzle with olive oil and roast at 180°C for 45min.',
+      time: '50 min',
+      difficulty: currentLanguage === 'pt' ? 'Fácil' : 'Easy',
+      emoji: '🍗'
+    },
+    {
+      name: currentLanguage === 'pt' ? 'Salada Fresca Mediterrânea' : 'Fresh Mediterranean Salad',
+      ingredients: ['alface', 'tomate', 'cebola', 'pepino', 'azeite'],
+      instructions: currentLanguage === 'pt' ? 'Corte os legumes, misture numa tigela, tempere com azeite, vinagre e sal.' : 'Cut vegetables, mix in bowl, season with olive oil, vinegar and salt.',
+      time: '10 min',
+      difficulty: currentLanguage === 'pt' ? 'Muito Fácil' : 'Very Easy',
+      emoji: '🥗'
+    },
+    {
+      name: currentLanguage === 'pt' ? 'Omelete Completa' : 'Complete Omelet',
+      ingredients: ['ovo', 'queijo', 'fiambre', 'tomate'],
+      instructions: currentLanguage === 'pt' ? 'Bata os ovos, adicione queijo e fiambre, cozinhe em fogo médio virando uma vez.' : 'Beat eggs, add cheese and ham, cook on medium heat flipping once.',
+      time: '10 min',
+      difficulty: currentLanguage === 'pt' ? 'Fácil' : 'Easy',
+      emoji: '🍳'
+    },
+    {
+      name: currentLanguage === 'pt' ? 'Sopa de Legumes Caseira' : 'Homemade Vegetable Soup',
+      ingredients: ['cenoura', 'batata', 'cebola', 'couve'],
+      instructions: currentLanguage === 'pt' ? 'Refogue a cebola, adicione os legumes cortados, cubra com água e cozinhe 30min.' : 'Sauté onion, add chopped vegetables, cover with water and cook 30min.',
+      time: '40 min',
+      difficulty: currentLanguage === 'pt' ? 'Fácil' : 'Easy',
+      emoji: '🍲'
+    },
+    {
+      name: currentLanguage === 'pt' ? 'Arroz de Peixe' : 'Fish Rice',
+      ingredients: ['peixe', 'arroz', 'tomate', 'cebola'],
+      instructions: currentLanguage === 'pt' ? 'Refogue cebola e tomate, adicione peixe e arroz, cubra com caldo e cozinhe.' : 'Sauté onion and tomato, add fish and rice, cover with broth and cook.',
+      time: '35 min',
+      difficulty: currentLanguage === 'pt' ? 'Médio' : 'Medium',
+      emoji: '🍚'
+    },
+    {
+      name: currentLanguage === 'pt' ? 'Massa com Tomate e Queijo' : 'Pasta with Tomato and Cheese',
+      ingredients: ['massa', 'tomate', 'queijo', 'azeite'],
+      instructions: currentLanguage === 'pt' ? 'Cozinhe a massa, faça molho com tomate, misture e finalize com queijo ralado.' : 'Cook pasta, make tomato sauce, mix and finish with grated cheese.',
+      time: '20 min',
+      difficulty: currentLanguage === 'pt' ? 'Muito Fácil' : 'Very Easy',
+      emoji: '🍝'
+    },
+    {
+      name: currentLanguage === 'pt' ? 'Bife com Batata Frita' : 'Steak with Fries',
+      ingredients: ['bife', 'batata', 'alho'],
+      instructions: currentLanguage === 'pt' ? 'Tempere o bife com alho, grelhe 4min cada lado, sirva com batatas fritas.' : 'Season steak with garlic, grill 4min each side, serve with fries.',
+      time: '25 min',
+      difficulty: currentLanguage === 'pt' ? 'Médio' : 'Medium',
+      emoji: '🥩'
+    },
+    {
+      name: currentLanguage === 'pt' ? 'Salmão Grelhado' : 'Grilled Salmon',
+      ingredients: ['salmão', 'limão', 'brocolo'],
+      instructions: currentLanguage === 'pt' ? 'Tempere o salmão com limão, grelhe 5min cada lado, sirva com brócolos cozidos.' : 'Season salmon with lemon, grill 5min each side, serve with steamed broccoli.',
+      time: '20 min',
+      difficulty: currentLanguage === 'pt' ? 'Fácil' : 'Easy',
+      emoji: '🐟'
+    },
+    {
+      name: currentLanguage === 'pt' ? 'Smoothie de Fruta' : 'Fruit Smoothie',
+      ingredients: ['banana', 'morango', 'iogurte', 'leite'],
+      instructions: currentLanguage === 'pt' ? 'Bata todos os ingredientes no liquidificador até ficar homogéneo.' : 'Blend all ingredients until smooth.',
+      time: '5 min',
+      difficulty: currentLanguage === 'pt' ? 'Muito Fácil' : 'Very Easy',
+      emoji: '🥤'
+    }
+  ];
+  
+  const availableIngredients = inventory.map(item => item.name.toLowerCase());
+  
+  const matchedRecipes = recipes.map(recipe => {
+    const matches = recipe.ingredients.filter(ing => 
+      availableIngredients.some(avail => avail.includes(ing) || ing.includes(avail))
+    ).length;
+    const matchPercentage = Math.round((matches / recipe.ingredients.length) * 100);
+    return { ...recipe, matches, matchPercentage };
+  }).filter(r => r.matches > 0).sort((a, b) => b.matches - a.matches || a.ingredients.length - b.ingredients.length);
+  
+  if (matchedRecipes.length === 0) {
+    list.innerHTML = `<p style="color: var(--gray);">${currentLanguage === 'pt' ? 'Nenhuma receita disponível com os ingredientes atuais.' : 'No recipes available with current ingredients.'}</p>`;
+    return;
+  }
+  
+  list.innerHTML = matchedRecipes.map(recipe => {
+    const missingIngredients = recipe.ingredients.filter(ing => 
+      !availableIngredients.some(avail => avail.includes(ing) || ing.includes(avail))
+    );
+    
+    return `
+      <div class="recipe">
+        <h3>${recipe.emoji} ${recipe.name}</h3>
+        <div class="recipe-ingredients">
+          <div style="margin-bottom: 8px;">
+            <strong>${t.availableIngredients}</strong> ${recipe.matches}/${recipe.ingredients.length} 
+            <span style="background: ${recipe.matchPercentage === 100 ? '#d1fae5' : '#fef3c7'}; padding: 4px 10px; border-radius: 12px; font-size: 0.85em; margin-left: 8px;">${recipe.matchPercentage}%</span>
+          </div>
+          <div style="margin-bottom: 10px; padding: 8px; background: rgba(16,185,129,0.1); border-radius: 8px;">
+            ⏱️ ${recipe.time} • 📊 ${recipe.difficulty}
+          </div>
+          <div style="margin-bottom: 10px; line-height: 1.6;">
+            <strong>${currentLanguage === 'pt' ? '📝 Modo de Preparo:' : '📝 Instructions:'}</strong><br>
+            ${recipe.instructions}
+          </div>
+          ${missingIngredients.length > 0 ? `
+            <div style="color: #f59e0b; font-size: 0.85em; margin-top: 8px;">
+              <strong>${t.needs}</strong> ${missingIngredients.join(', ')}
+            </div>
+          ` : `
+            <div style="color: #10b981; font-weight: 700; margin-top: 8px;">
+              ✅ ${currentLanguage === 'pt' ? 'Todos os ingredientes disponíveis!' : 'All ingredients available!'}
+            </div>
+          `}
+        </div>
+      </div>
+    `;
+  }).join('');
+}
+
+// Gerar dicas de conservação
+function generateTips() {
+  const list = document.getElementById('tips-list');
+  
+  const tips = [
+    { title: '🍎 Frutas', text: 'Guarde maçãs separadas de outras frutas para evitar maturação precoce. Bananas devem ficar fora do frigorífico.' },
+    { title: '🥬 Verduras', text: 'Lave e seque bem as verduras antes de guardar. Use sacos perfurados ou recipientes ventilados.' },
+    { title: '🥩 Carnes', text: 'Carnes frescas devem ser consumidas em 2-3 dias. Congele se não for consumir rapidamente.' },
+    { title: '🥛 Laticínios', text: 'Verifique sempre a data de validade. Leite aberto dura 3-5 dias. Queijos duros duram mais que queijos frescos.' },
+    { title: '🥚 Ovos', text: 'Ovos podem durar 3-5 semanas no frigorífico. Teste a frescura colocando em água: se afundar está fresco.' },
+    { title: '🍞 Pão', text: 'Pão fresco dura 2-3 dias. Congele fatias individuais para maior durabilidade.' },
+    { title: '🐟 Peixe', text: 'Consuma peixe fresco em 1-2 dias. Mantenha sempre bem refrigerado a 0-4°C.' },
+    { title: '🌡️ Temperatura', text: 'Mantenha o frigorífico a 4°C ou menos e o congelador a -18°C para máxima conservação.' }
+  ];
+  
+  list.innerHTML = tips.map(tip => `
+    <div class="tip">
+      <strong>${tip.title}</strong>
+      <p>${tip.text}</p>
+    </div>
+  `).join('');
+}
+
+// Gerar lista de compras inteligente
+function generateShoppingList() {
+  const list = document.getElementById('shopping-list');
+  const t = translations[currentLanguage];
+  
+  // Alimentos a expirar ou acabar
+  const expiringSoon = inventory.filter(item => {
+    const daysUntilExpiry = Math.ceil((new Date(item.expiry) - new Date()) / (1000 * 60 * 60 * 24));
+    return daysUntilExpiry <= 5 && daysUntilExpiry >= 0;
+  });
+  
+  // Alimentos expirados (remover automaticamente)
+  const expired = inventory.filter(item => {
+    const daysUntilExpiry = Math.ceil((new Date(item.expiry) - new Date()) / (1000 * 60 * 60 * 24));
+    return daysUntilExpiry < 0;
+  });
+  
+  // Alimentos favoritos do utilizador (mais adicionados)
+  const frequentItems = Object.entries(userPreferences)
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 8)
+    .map(([name, count]) => ({ name, count }));
+  
+  // Alimentos em falta (favoritos não no inventário)
+  const missingFavorites = frequentItems.filter(fav => {
+    const inInventory = inventory.some(item => item.name.toLowerCase() === fav.name.toLowerCase());
+    return !inInventory && fav.count >= 2;
+  });
+  
+  // Combinar alimentos a repor
+  const shoppingItems = new Map();
+  
+  // Adicionar alimentos a expirar que são favoritos
+  expiringSoon.forEach(item => {
+    if (userPreferences[item.name] && userPreferences[item.name] >= 2) {
+      shoppingItems.set(item.name, {
+        name: item.name,
+        reason: currentLanguage === 'pt' ? 'A expirar em breve' : 'Expiring soon',
+        priority: 'medium',
+        count: userPreferences[item.name]
+      });
+    }
+  });
+  
+  // Adicionar favoritos em falta
+  missingFavorites.forEach(fav => {
+    shoppingItems.set(fav.name, {
+      name: fav.name,
+      reason: currentLanguage === 'pt' ? 'Frequentemente usado' : 'Frequently used',
+      priority: 'high',
+      count: fav.count
+    });
+  });
+  
+  // Análise inteligente: ingredientes para receitas completas
+  const recipeIngredients = analyzeRecipeNeeds();
+  recipeIngredients.forEach(ing => {
+    if (!shoppingItems.has(ing.name)) {
+      shoppingItems.set(ing.name, {
+        name: ing.name,
+        reason: currentLanguage === 'pt' ? `Para ${ing.recipe}` : `For ${ing.recipe}`,
+        priority: 'low',
+        count: 0
+      });
+    }
+  });
+  
+  if (shoppingItems.size === 0 && expired.length === 0) {
+    list.innerHTML = `<div class="empty-state"><div class="empty-state-icon">✅</div><p>${t.emptyShoppingList}</p></div>`;
+    return;
+  }
+  
+  let html = '';
+  
+  // Alerta de expirados
+  if (expired.length > 0) {
+    html += `
+      <div style="background: linear-gradient(135deg, #fee2e2, #fecaca); border-left: 6px solid #ef4444; padding: 20px; margin: 16px 0; border-radius: 16px;">
+        <div style="font-weight: 700; font-size: 1.1em; color: #991b1b; margin-bottom: 10px;">
+          ⚠️ ${currentLanguage === 'pt' ? 'Alimentos Expirados Detectados!' : 'Expired Items Detected!'}
+        </div>
+        <div style="color: #7f1d1d; font-size: 0.9em;">
+          ${expired.length} ${currentLanguage === 'pt' ? 'item(ns) expirado(s). Remova do frigorífico.' : 'expired item(s). Remove from fridge.'}
+        </div>
+      </div>
+    `;
+  }
+  
+  // Ordenar por prioridade
+  const sortedItems = Array.from(shoppingItems.values()).sort((a, b) => {
+    const priorityOrder = { high: 0, medium: 1, low: 2 };
+    return priorityOrder[a.priority] - priorityOrder[b.priority] || b.count - a.count;
+  });
+  
+  html += sortedItems.map(item => {
+    const foodData = foodDatabase[item.name.toLowerCase()];
+    const emoji = foodData ? foodData.emoji : '📦';
+    
+    const priorityBadge = item.priority === 'high' 
+      ? `<span style="background: #fee2e2; color: #991b1b; padding: 4px 10px; border-radius: 12px; font-size: 0.8em; margin-left: 10px;">🔥 ${currentLanguage === 'pt' ? 'Prioritário' : 'Priority'}</span>`
+      : item.priority === 'medium'
+      ? `<span style="background: #fef3c7; color: #92400e; padding: 4px 10px; border-radius: 12px; font-size: 0.8em; margin-left: 10px;">⚡ ${currentLanguage === 'pt' ? 'Importante' : 'Important'}</span>`
+      : '';
+    
+    return `
+      <div class="shopping-item">
+        <div class="food-name">
+          <span class="food-emoji">${emoji}</span>
+          ${item.name.charAt(0).toUpperCase() + item.name.slice(1)}
+          ${priorityBadge}
+        </div>
+        <div class="food-details">💡 ${item.reason}</div>
+        ${item.count > 0 ? `<div class="food-details">📊 ${currentLanguage === 'pt' ? 'Adicionado' : 'Added'} ${item.count}x</div>` : ''}
+      </div>
+    `;
+  }).join('');
+  
+  list.innerHTML = html;
+}
+
+// Analisar necessidades de receitas (completar receitas com 1 ingrediente em falta)
+function analyzeRecipeNeeds() {
+  const recipes = [
+    { name: 'Bacalhau à Brás', ingredients: ['bacalhau', 'ovo', 'batata', 'cebola'] },
+    { name: 'Frango Assado', ingredients: ['frango', 'batata', 'cebola'] },
+    { name: 'Omelete', ingredients: ['ovo', 'queijo', 'fiambre'] },
+    { name: 'Sopa de Legumes', ingredients: ['cenoura', 'batata', 'cebola', 'couve'] }
+  ];
+  
+  const availableIngredients = inventory.map(item => item.name.toLowerCase());
+  const suggestions = [];
+  
+  recipes.forEach(recipe => {
+    const missing = recipe.ingredients.filter(ing => 
+      !availableIngredients.some(avail => avail.includes(ing) || ing.includes(avail))
+    );
+    
+    // Se falta apenas 1 ingrediente, sugere
+    if (missing.length === 1) {
+      suggestions.push({
+        name: missing[0],
+        recipe: recipe.name
+      });
+    }
+  });
+  
+  return suggestions;
+}
+
+// Sistema de notificações
+function checkExpiryNotifications() {
+  const expiringSoon = inventory.filter(item => {
+    const daysUntilExpiry = Math.ceil((new Date(item.expiry) - new Date()) / (1000 * 60 * 60 * 24));
+    return daysUntilExpiry <= 2 && daysUntilExpiry >= 0;
+  });
+  
+  const expired = inventory.filter(item => {
+    const daysUntilExpiry = Math.ceil((new Date(item.expiry) - new Date()) / (1000 * 60 * 60 * 24));
+    return daysUntilExpiry < 0;
+  });
+  
+  if (expiringSoon.length > 0 || expired.length > 0) {
+    showNotificationBanner(expiringSoon, expired);
+  }
+}
+
+function showNotificationBanner(expiringSoon, expired) {
+  const existingBanner = document.getElementById('notification-banner');
+  if (existingBanner) existingBanner.remove();
+  
+  const banner = document.createElement('div');
+  banner.id = 'notification-banner';
+  banner.style.cssText = `
+    position: fixed; top: 20px; left: 50%; transform: translateX(-50%);
+    background: linear-gradient(135deg, #fee2e2, #fecaca); 
+    border: 3px solid #ef4444; border-radius: 20px; padding: 16px 24px;
+    box-shadow: 0 12px 40px rgba(239,68,68,0.4); z-index: 1000;
+    max-width: 360px; animation: slideDown 0.5s ease;
+  `;
+  
+  const t = translations[currentLanguage];
+  
+  let message = '';
+  if (expired.length > 0) {
+    message = `⚠️ ${expired.length} ${currentLanguage === 'pt' ? 'item(ns) expirado(s)!' : 'item(s) expired!'}`;
+  } else if (expiringSoon.length > 0) {
+    message = `⏰ ${expiringSoon.length} ${currentLanguage === 'pt' ? 'item(ns) expirando em breve!' : 'item(s) expiring soon!'}`;
+  }
+  
+  banner.innerHTML = `
+    <div style="display: flex; align-items: center; justify-content: space-between; gap: 12px;">
+      <div style="color: #991b1b; font-weight: 700; font-size: 0.95em;">${message}</div>
+      <button onclick="this.parentElement.parentElement.remove()" 
+              style="background: #dc2626; color: white; border: none; padding: 8px 12px; 
+                     border-radius: 12px; cursor: pointer; font-size: 0.85em; font-weight: 700;">
+        ${currentLanguage === 'pt' ? 'OK' : 'OK'}
+      </button>
+    </div>
+  `;
+  
+  document.body.appendChild(banner);
+  
+  // Animação CSS
+  const style = document.createElement('style');
+  style.textContent = '@keyframes slideDown { from { opacity: 0; transform: translateX(-50%) translateY(-20px); } to { opacity: 1; transform: translateX(-50%) translateY(0); } }';
+  document.head.appendChild(style);
+  
+  setTimeout(() => banner.remove(), 8000);
+}
+
+// Pedido de permissão para notificações nativas
+function requestNotificationPermission() {
+  if ('Notification' in window && Notification.permission === 'default') {
+    Notification.requestPermission().then(permission => {
+      if (permission === 'granted') {
+        localStorage.setItem('notificationsEnabled', 'true');
+      }
+    });
+  }
+}
+
+// Enviar notificação nativa
+function sendNativeNotification(title, body) {
+  if ('Notification' in window && Notification.permission === 'granted') {
+    new Notification(title, {
+      body: body,
+      icon: 'data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iMTkyIiBoZWlnaHQ9IjE5MiIgdmlld0JveD0iMCAwIDE5MiAxOTIiIGZpbGw9Im5vbmUiIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyI+CjxjaXJjbGUgY3g9Ijk2IiBjeT0iOTYiIHI9Ijk2IiBmaWxsPSIjMTBiOTgxIi8+Cjx0ZXh0IHg9Ijk2IiB5PSIxMDkiIGZvbnQtZmFtaWx5PSJBcHBsZVN5c3RlbSwgU2Vnb2UgVUksIFJvYm90byIgZm9udC1zaXplPSIzMiIgZmlsbD0id2hpdGUiIHRleHQtYW5jaG9yPSJtaWRkbGUiIGR5PSIwLjNlbSI+8J+NjjwvdGV4dD4KPC9zdmc+',
+      badge: 'data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iMTkyIiBoZWlnaHQ9IjE5MiIgdmlld0JveD0iMCAwIDE5MiAxOTIiIGZpbGw9Im5vbmUiIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyI+CjxjaXJjbGUgY3g9Ijk2IiBjeT0iOTYiIHI9Ijk2IiBmaWxsPSIjMTBiOTgxIi8+Cjx0ZXh0IHg9Ijk2IiB5PSIxMDkiIGZvbnQtZmFtaWx5PSJBcHBsZVN5c3RlbSwgU2Vnb2UgVUksIFJvYm90byIgZm9udC1zaXplPSIzMiIgZmlsbD0id2hpdGUiIHRleHQtYW5jaG9yPSJtaWRkbGUiIGR5PSIwLjNlbSI+8J+NjjwvdGV4dD4KPC9zdmc+'
+    });
+  }
+}
+
+// Verificar notificações diárias
+function scheduleNotificationCheck() {
+  const lastCheck = localStorage.getItem('lastNotificationCheck');
+  const today = new Date().toDateString();
+  
+  if (lastCheck !== today) {
+    checkExpiryNotifications();
+    localStorage.setItem('lastNotificationCheck', today);
+    
+    // Enviar notificação nativa se habilitada
+    const expiringSoon = inventory.filter(item => {
+      const daysUntilExpiry = Math.ceil((new Date(item.expiry) - new Date()) / (1000 * 60 * 60 * 24));
+      return daysUntilExpiry <= 2 && daysUntilExpiry >= 0;
+    });
+    
+    if (expiringSoon.length > 0 && localStorage.getItem('notificationsEnabled') === 'true') {
+      sendNativeNotification(
+        'FreshTrack',
+        currentLanguage === 'pt' 
+          ? `${expiringSoon.length} alimento(s) expirando em breve!` 
+          : `${expiringSoon.length} item(s) expiring soon!`
+      );
+    }
+  }
+}
+
+// Inicializar app
+updateLanguage();
+updateInventoryDisplay();
+requestNotificationPermission();
+scheduleNotificationCheck();
+
+// Verificar notificações a cada 1 hora
+setInterval(scheduleNotificationCheck, 3600000);
+</script>
+
+</body>
+</html>
+
